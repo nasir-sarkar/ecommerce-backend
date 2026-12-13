@@ -288,3 +288,122 @@ export const getProductById = async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 };
+
+
+// POST /api/products
+
+export const createProduct = async (req, res) => {
+  try {
+    const data = buildProductData(req.body);
+
+    if (!data.category || !data.title || !data.price || !data.image) {
+      return res.status(400).json({ message: 'Missing required fields: category, title, price, image' });
+    }
+
+    const product = await Product.create(data);
+
+    // Sync home fields
+    if (data.todaysDeal) await syncHomeField('todayDealProducts', String(product._id), true);
+    if (data.featured)   await syncHomeField('allProducts',       String(product._id), true);
+
+    // Sync flash sale
+    if (data.flashSaleId) await addToFlashSaleDeal(data.flashSaleId, String(product._id));
+
+    res.status(201).json(product);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+
+// PUT /api/products/:id
+
+export const updateProduct = async (req, res) => {
+  try {
+    const product = await Product.findById(req.params.id);
+    if (!product) return res.status(404).json({ message: 'Product not found' });
+
+    const data = buildProductData(req.body);
+    Object.assign(product, data);
+    const updated = await product.save();
+
+    const pid = String(updated._id);
+
+    // Sync home fields
+    await syncHomeField('todayDealProducts', pid, data.todaysDeal);
+    await syncHomeField('allProducts',       pid, data.featured);
+
+    // Sync flash sale
+    if (data.flashSaleId) {
+      await addToFlashSaleDeal(data.flashSaleId, pid);
+    } else {
+      await removeFromFlashSale(pid);
+    }
+
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+
+// PATCH /api/products/:id
+
+export const patchProduct = async (req, res) => {
+  try {
+    const product = await Product.findById(req.params.id);
+    if (!product) return res.status(404).json({ message: 'Product not found' });
+
+    const immutable = ['_id', '__v', 'createdAt', 'updatedAt'];
+    const updatedFields = {};
+    
+    Object.keys(req.body).forEach(key => {
+      if (!immutable.includes(key)) {
+        // Handle boolean conversion for specific fields
+        if (key === 'published' || key === 'featured' || key === 'todaysDeal') {
+          product[key] = req.body[key] === true || req.body[key] === 'true' || req.body[key] === 1;
+          updatedFields[key] = product[key];
+        } else {
+          product[key] = req.body[key];
+          updatedFields[key] = req.body[key];
+        }
+      }
+    });
+
+    const updated = await product.save();
+    
+    // Sync home fields if featured or todaysDeal changed
+    if (updatedFields.featured !== undefined) {
+      await syncHomeField('allProducts', String(updated._id), updated.featured);
+    }
+    if (updatedFields.todaysDeal !== undefined) {
+      await syncHomeField('todayDealProducts', String(updated._id), updated.todaysDeal);
+    }
+    
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+
+// DELETE /api/products/:id
+
+export const deleteProduct = async (req, res) => {
+  try {
+    const product = await Product.findById(req.params.id);
+    if (!product) return res.status(404).json({ message: 'Product not found' });
+
+    const pid = String(product._id);
+    await product.deleteOne();
+
+    // Clean up
+    await syncHomeField('todayDealProducts', pid, false);
+    await syncHomeField('allProducts',       pid, false);
+    await removeFromFlashSale(pid);
+
+    res.json({ message: 'Product deleted successfully' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
