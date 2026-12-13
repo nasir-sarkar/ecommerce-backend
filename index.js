@@ -5,6 +5,7 @@ import connectDB from './config/db.js';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import authRoutes from './routes/AuthRoutes.js';
+import adminManagementRoutes from './routes/AdminManagementRoutes.js';
 
 dotenv.config();
 connectDB();
@@ -20,6 +21,7 @@ app.use(express.json({ limit: '10mb' }));
 app.use('/uploads', express.static(path.join(__dirname, 'src/uploads')));
 
 app.use('/api/auth',            authRoutes);
+app.use('/api/manage',          adminManagementRoutes);
 
 app.get('/', (req, res) => res.send('Server and Database are running!'));
 
