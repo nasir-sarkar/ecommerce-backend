@@ -375,3 +375,143 @@ export const changePassword = async (req, res) => {
     res.status(500).json({ success: false, message: err.message });
   }
 };
+
+// ADD ADDRESS
+export const addAddress = async (req, res) => {
+  try {
+    const { id } = req.user;
+    const { address, postalCode, city, state, country, phone, isDefaultShipping, isDefaultBilling } = req.body;
+
+    if (!address || !city || !state || !country) {
+      return res.status(400).json({ success: false, message: 'Address, city, state, and country are required' });
+    }
+
+    const user = await User.findById(id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const newAddress = {
+      address,
+      postalCode: postalCode || '',
+      city,
+      state,
+      country,
+      phone: phone || user.phone,
+      isDefaultShipping: isDefaultShipping || false,
+      isDefaultBilling: isDefaultBilling || false
+    };
+
+    if (newAddress.isDefaultShipping) {
+      user.addresses = user.addresses.map(addr => {
+        addr.isDefaultShipping = false;
+        return addr;
+      });
+    }
+    if (newAddress.isDefaultBilling) {
+      user.addresses = user.addresses.map(addr => {
+        addr.isDefaultBilling = false;
+        return addr;
+      });
+    }
+
+    user.addresses.push(newAddress);
+    await user.save();
+
+    const updatedUser = await User.findById(id).select('-password');
+    
+    res.json({
+      success: true,
+      message: 'Address added successfully',
+      addresses: updatedUser.addresses || []
+    });
+  } catch (err) {
+    console.error('Add address error:', err);
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// UPDATE ADDRESS
+export const updateAddress = async (req, res) => {
+  try {
+    const { id } = req.user;
+    const { addressId } = req.params;
+    const { address, postalCode, city, state, country, phone, isDefaultShipping, isDefaultBilling } = req.body;
+
+    const user = await User.findById(id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const addressIndex = user.addresses.findIndex(addr => addr._id.toString() === addressId);
+    if (addressIndex === -1) {
+      return res.status(404).json({ success: false, message: 'Address not found' });
+    }
+
+    if (isDefaultShipping === true) {
+      user.addresses = user.addresses.map(addr => {
+        addr.isDefaultShipping = false;
+        return addr;
+      });
+    }
+    
+    if (isDefaultBilling === true) {
+      user.addresses = user.addresses.map(addr => {
+        addr.isDefaultBilling = false;
+        return addr;
+      });
+    }
+
+    user.addresses[addressIndex] = {
+      _id: user.addresses[addressIndex]._id,
+      address: address || user.addresses[addressIndex].address,
+      postalCode: postalCode !== undefined ? postalCode : user.addresses[addressIndex].postalCode,
+      city: city || user.addresses[addressIndex].city,
+      state: state || user.addresses[addressIndex].state,
+      country: country || user.addresses[addressIndex].country,
+      phone: phone || user.addresses[addressIndex].phone,
+      isDefaultShipping: isDefaultShipping !== undefined ? isDefaultShipping : user.addresses[addressIndex].isDefaultShipping,
+      isDefaultBilling: isDefaultBilling !== undefined ? isDefaultBilling : user.addresses[addressIndex].isDefaultBilling
+    };
+
+    await user.save();
+
+    const updatedUser = await User.findById(id).select('-password');
+    
+    res.json({
+      success: true,
+      message: 'Address updated successfully',
+      addresses: updatedUser.addresses || []
+    });
+  } catch (err) {
+    console.error('Update address error:', err);
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// DELETE ADDRESS
+export const deleteAddress = async (req, res) => {
+  try {
+    const { id } = req.user;
+    const { addressId } = req.params;
+
+    const user = await User.findById(id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    user.addresses = user.addresses.filter(addr => addr._id.toString() !== addressId);
+    await user.save();
+
+    const updatedUser = await User.findById(id).select('-password');
+    
+    res.json({
+      success: true,
+      message: 'Address deleted successfully',
+      addresses: updatedUser.addresses || []
+    });
+  } catch (err) {
+    console.error('Delete address error:', err);
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
