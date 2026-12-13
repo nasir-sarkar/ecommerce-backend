@@ -176,3 +176,226 @@ export const reorderItems = async (req, res) => {
     res.status(500).json({ success: false, message: err.message });
   }
 };
+
+
+// GET /api/orders/seller  (seller)
+export const getSellerOrders = async (req, res) => {
+  try {
+    const sellerName = req.user.shopName || req.user.fullName || req.user.email;
+    const orders = await Order.find({ 'items.seller': sellerName }).sort({ createdAt: -1 });
+    const filtered = orders.map(o => {
+      const sellerItems = o.items.filter(i => i.seller === sellerName);
+      const sellerTotal = sellerItems.reduce((sum, i) => sum + i.price * i.qty, 0);
+      return {
+        ...o.toObject(),
+        items: sellerItems,
+        totalAmount: sellerTotal,
+        paymentStatus: o.paymentStatus || 'unpaid',
+      };
+    });
+    res.json({ success: true, data: filtered });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+
+// PATCH /api/orders/:id/status  (seller)
+export const updateOrderStatus = async (req, res) => {
+  try {
+    const sellerName = req.user.shopName || req.user.fullName || req.user.email;
+    const { status }  = req.body;
+
+    const allowed = ['confirmed', 'delivered'];
+    if (!allowed.includes(status))
+      return res.status(400).json({ success: false, message: 'Invalid status' });
+
+    const order = await Order.findById(req.params.id);
+    if (!order)
+      return res.status(404).json({ success: false, message: 'Order not found' });
+
+    const hasSellersItem = order.items.some(i => i.seller === sellerName);
+    if (!hasSellersItem)
+      return res.status(403).json({ success: false, message: 'Not authorized' });
+
+    const flow = ['pending', 'confirmed', 'delivered'];
+    const currentIdx = flow.indexOf(order.status);
+    const newIdx     = flow.indexOf(status);
+    if (newIdx !== currentIdx + 1)
+      return res.status(400).json({ success: false, message: `Cannot move from "${order.status}" to "${status}"` });
+
+    order.status = status;
+    await order.save();
+    res.json({ success: true, data: order });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+
+// GET /api/orders/admin/all  (admin)
+export const adminGetAllOrders = async (req, res) => {
+  try {
+    const orders = await Order.find().sort({ createdAt: -1 }).populate('userId', 'fullName email');
+
+    const enriched = await Promise.all(orders.map(async (order) => {
+      const obj = order.toObject();
+      const itemsWithRefund = await Promise.all(obj.items.map(async (item) => {
+        const product = await Product.findById(item.productId).select('refundable').lean();
+        return { ...item, refundable: product ? product.refundable : false };
+      }));
+      const refundable = itemsWithRefund.some(i => i.refundable);
+      return { ...obj, items: itemsWithRefund, refundable, paymentStatus: obj.paymentStatus || 'unpaid' };
+    }));
+
+    res.json({ success: true, data: enriched });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+
+// GET /api/orders/admin/:id  (admin — single order)
+export const adminGetOrder = async (req, res) => {
+  try {
+    const order = await Order.findById(req.params.id).populate('userId', 'fullName email phone');
+    if (!order)
+      return res.status(404).json({ success: false, message: 'Order not found' });
+
+    const obj = order.toObject();
+    const itemsEnriched = await Promise.all(obj.items.map(async (item) => {
+      const product = await Product.findById(item.productId).select('refundable seller').lean();
+      return {
+        ...item,
+        refundable: product ? product.refundable : false,
+        sellerName: product ? (product.seller || '') : '',
+      };
+    }));
+
+    res.json({ success: true, data: { ...obj, items: itemsEnriched } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+
+// PATCH /api/orders/admin/:id/status  (admin — update delivery status)
+export const adminUpdateOrderStatus = async (req, res) => {
+  try {
+    const { status } = req.body;
+    const allowed = ['pending', 'confirmed', 'delivered'];
+    if (!allowed.includes(status))
+      return res.status(400).json({ success: false, message: 'Invalid status' });
+
+    const order = await Order.findByIdAndUpdate(req.params.id, { status }, { new: true });
+    if (!order)
+      return res.status(404).json({ success: false, message: 'Order not found' });
+
+    res.json({ success: true, data: order });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+
+// PATCH /api/orders/admin/:id/payment  (admin — update payment status)
+export const adminUpdatePaymentStatus = async (req, res) => {
+  try {
+    const { paymentStatus } = req.body;
+    const allowed = ['unpaid', 'paid'];
+    if (!allowed.includes(paymentStatus))
+      return res.status(400).json({ success: false, message: 'Invalid payment status' });
+
+    const order = await Order.findByIdAndUpdate(req.params.id, { paymentStatus }, { new: true });
+    if (!order)
+      return res.status(404).json({ success: false, message: 'Order not found' });
+
+    res.json({ success: true, data: order });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+
+// DELETE /api/orders/admin/:id  (admin — delete a single order)
+export const adminDeleteOrder = async (req, res) => {
+  try {
+    const order = await Order.findByIdAndDelete(req.params.id);
+    if (!order)
+      return res.status(404).json({ success: false, message: 'Order not found' });
+
+    res.json({ success: true, message: 'Order deleted successfully' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+
+// DELETE /api/orders/:id/seller-delete  (seller — delete own items from an order)
+export const sellerDeleteOrder = async (req, res) => {
+  try {
+    const sellerName = req.user.shopName || req.user.fullName || req.user.email;
+    const order = await Order.findById(req.params.id);
+    if (!order)
+      return res.status(404).json({ success: false, message: 'Order not found' });
+
+    const hasSellersItem = order.items.some(i => i.seller === sellerName);
+    if (!hasSellersItem)
+      return res.status(403).json({ success: false, message: 'Not authorized' });
+
+    const remainingItems = order.items.filter(i => i.seller !== sellerName);
+    if (remainingItems.length === 0) {
+      await Order.findByIdAndDelete(order._id);
+    } else {
+      order.items = remainingItems;
+      order.totalAmount = remainingItems.reduce((sum, i) => sum + i.price * i.qty, 0);
+      await order.save();
+    }
+
+    res.json({ success: true, message: 'Order deleted successfully' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+
+// DELETE /api/orders/seller/bulk-delete  (seller — delete own items from multiple orders)
+export const sellerBulkDeleteOrders = async (req, res) => {
+  try {
+    const sellerName = req.user.shopName || req.user.fullName || req.user.email;
+    const { ids } = req.body;
+    if (!ids || !Array.isArray(ids) || ids.length === 0)
+      return res.status(400).json({ success: false, message: 'No order ids provided' });
+
+    const orders = await Order.find({ _id: { $in: ids } });
+    for (const order of orders) {
+      const remainingItems = order.items.filter(i => i.seller !== sellerName);
+      if (remainingItems.length === 0) {
+        await Order.findByIdAndDelete(order._id);
+      } else if (remainingItems.length !== order.items.length) {
+        order.items = remainingItems;
+        order.totalAmount = remainingItems.reduce((sum, i) => sum + i.price * i.qty, 0);
+        await order.save();
+      }
+    }
+
+    res.json({ success: true, message: 'Orders deleted successfully' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+
+// POST /api/orders/admin/bulk-delete  (admin — delete multiple orders)
+export const adminBulkDeleteOrders = async (req, res) => {
+  try {
+    const { ids } = req.body;
+    if (!ids || !Array.isArray(ids) || ids.length === 0)
+      return res.status(400).json({ success: false, message: 'No order ids provided' });
+
+    await Order.deleteMany({ _id: { $in: ids } });
+    res.json({ success: true, message: 'Orders deleted successfully' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
