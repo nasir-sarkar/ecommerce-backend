@@ -224,3 +224,154 @@ export const registerSeller = async (req, res) => {
     res.status(500).json({ success: false, message: err.message });
   }
 };
+
+// GET USER PROFILE — supports admin, seller, and user roles
+export const getUserProfile = async (req, res) => {
+  try {
+    const { id, role } = req.user;
+
+    let account = null;
+
+    if (role === 'admin') {
+      account = await Admin.findById(id).select('-password');
+    } else if (role === 'seller') {
+      account = await Seller.findById(id).select('-password');
+    } else {
+      account = await User.findById(id).select('-password');
+    }
+
+    if (!account) {
+      return res.status(404).json({ success: false, message: 'Account not found' });
+    }
+
+    res.json({
+      success: true,
+      user: {
+        id: account._id.toString(),
+        fullName: account.fullName,
+        email: account.email || '',
+        phone: account.phone || '',
+        avatar: account.avatar || '',
+        ...(role === 'seller' && { shopName: account.shopName }),
+        ...(role === 'user' && { addresses: account.addresses || [] }),
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// UPDATE PROFILE (admin, user, or seller)
+export const updateProfile = async (req, res) => {
+  try {
+    const { id, role } = req.user;
+    const { fullName, phone, avatar } = req.body;
+
+    if (!fullName || !fullName.trim())
+      return res.status(400).json({ success: false, message: 'Full name is required' });
+
+    let account;
+    if (role === 'user') {
+      const update = { fullName: fullName.trim(), phone: phone?.trim() || '' };
+      if (avatar) update.avatar = avatar; // only touch avatar when explicitly sent
+      account = await User.findByIdAndUpdate(id, update, { new: true }).select('-password');
+    } else if (role === 'seller') {
+      const update = { fullName: fullName.trim(), phone: phone?.trim() || '' };
+      if (req.body.shopName) update.shopName = req.body.shopName.trim();
+      if (avatar) update.avatar = avatar;
+      account = await Seller.findByIdAndUpdate(id, update, { new: true }).select('-password');
+    } else if (role === 'admin') {
+      const update = { fullName: fullName.trim(), phone: phone?.trim() || '' };
+      if (avatar) update.avatar = avatar; // only touch avatar when explicitly sent
+      account = await Admin.findByIdAndUpdate(id, update, { new: true }).select('-password');
+    } else {
+      return res.status(403).json({ success: false, message: 'Not allowed' });
+    }
+
+    if (!account)
+      return res.status(404).json({ success: false, message: 'Account not found' });
+
+    res.json({
+      success: true,
+      message: 'Profile updated successfully',
+      user: {
+        id: account._id.toString(),
+        fullName: account.fullName,
+        email: account.email || '',
+        phone: account.phone || '',
+        avatar: account.avatar || '',
+        ...(role === 'seller' && { shopName: account.shopName }),
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// UPDATE AVATAR (supports admin, user, and seller)
+export const updateAvatar = async (req, res) => {
+  try {
+    const { id, role } = req.user;
+    const { avatar } = req.body;
+
+    if (!avatar) {
+      return res.status(400).json({ success: false, message: 'Avatar URL is required' });
+    }
+
+    let account;
+    if (role === 'user') {
+      account = await User.findByIdAndUpdate(id, { avatar }, { new: true }).select('-password');
+    } else if (role === 'seller') {
+      account = await Seller.findByIdAndUpdate(id, { avatar }, { new: true }).select('-password');
+    } else if (role === 'admin') {
+      account = await Admin.findByIdAndUpdate(id, { avatar }, { new: true }).select('-password');
+    } else {
+      return res.status(403).json({ success: false, message: 'Not allowed' });
+    }
+
+    if (!account) {
+      return res.status(404).json({ success: false, message: 'Account not found' });
+    }
+
+    res.json({
+      success: true,
+      message: 'Avatar updated successfully',
+      avatar: account.avatar
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// CHANGE PASSWORD (user or seller - admin password change managed separately)
+export const changePassword = async (req, res) => {
+  try {
+    const { id, role } = req.user;
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword)
+      return res.status(400).json({ success: false, message: 'Both passwords are required' });
+    if (newPassword.length < 6)
+      return res.status(400).json({ success: false, message: 'New password must be at least 6 characters' });
+
+    let account;
+    if (role === 'user')        account = await User.findById(id);
+    else if (role === 'seller') account = await Seller.findById(id);
+    else if (role === 'admin')  account = await Admin.findById(id);
+    else return res.status(403).json({ success: false, message: 'Not allowed' });
+
+    if (!account)
+      return res.status(404).json({ success: false, message: 'Account not found' });
+
+    const isMatch = await bcrypt.compare(currentPassword, account.password);
+    if (!isMatch)
+      return res.status(400).json({ success: false, message: 'Current password is incorrect' });
+
+    account.password = await bcrypt.hash(newPassword, 10);
+    await account.save();
+
+    res.json({ success: true, message: 'Password changed successfully' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
