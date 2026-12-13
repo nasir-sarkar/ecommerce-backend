@@ -13,6 +13,7 @@ import authRoutes from './routes/AuthRoutes.js';
 import adminManagementRoutes from './routes/AdminManagementRoutes.js';
 import productReviewRoutes from './routes/ProductReviewRoutes.js';
 import sellerRoutes from './routes/SellerRoutes.js';
+import wishlistRoutes from './routes/WishlistRoutes.js';
 
 dotenv.config();
 connectDB();
@@ -36,6 +37,7 @@ app.use('/api/auth',            authRoutes);
 app.use('/api/manage',          adminManagementRoutes);
 app.use('/api/product-reviews', productReviewRoutes);
 app.use('/api/sellers',         sellerRoutes);
+app.use('/api/wishlist',        wishlistRoutes);
 
 app.get('/', (req, res) => res.send('Server and Database are running!'));
 
