@@ -120,3 +120,107 @@ export const login = async (req, res) => {
     res.status(500).json({ success: false, message: err.message });
   }
 };
+
+// USER SELF-REGISTRATION
+export const registerUser = async (req, res) => {
+  try {
+    const { fullName, email, phone, password } = req.body;
+    if (!fullName || !password)
+      return res.status(400).json({ success: false, message: 'Full name and password are required' });
+    if (!email && !phone)
+      return res.status(400).json({ success: false, message: 'Email or phone is required' });
+
+    if (email) {
+      const exists = await User.findOne({ email });
+      if (exists) return res.status(400).json({ success: false, message: 'Email already registered' });
+    }
+    if (phone) {
+      const exists = await User.findOne({ phone });
+      if (exists) return res.status(400).json({ success: false, message: 'Phone already registered' });
+    }
+
+    const hashed = await bcrypt.hash(password, 10);
+    const user   = await User.create({ 
+      fullName, 
+      email: email || '', 
+      phone: phone || '', 
+      password: hashed,
+      avatar: '',
+      addresses: []
+    });
+
+    const payload = { 
+      id: user._id.toString(), 
+      role: 'user', 
+      email: user.email || '', 
+      fullName: user.fullName,
+      phone: user.phone || '',
+      avatar: user.avatar || ''
+    };
+    const token = generateToken(payload);
+    
+    res.status(201).json({
+      success: true,
+      token,
+      role: 'user',
+      user: { 
+        id: user._id.toString(), 
+        fullName: user.fullName, 
+        email: user.email || '', 
+        phone: user.phone || '',
+        avatar: user.avatar || ''
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// SELLER SELF-REGISTRATION
+export const registerSeller = async (req, res) => {
+  try {
+    const { fullName, shopName, email, address, phone, password } = req.body;
+    if (!fullName || !shopName || !email || !phone || !password)
+      return res.status(400).json({ success: false, message: 'Full name, shop name, email, phone, and password are required' });
+
+    const exists = await Seller.findOne({ email });
+    if (exists) return res.status(400).json({ success: false, message: 'Email already registered' });
+
+    const hashed = await bcrypt.hash(password, 10);
+    const seller = await Seller.create({
+      fullName,
+      shopName,
+      email,
+      phone,
+      password: hashed,
+      avatar: '',
+    });
+
+    const payload = {
+      id: seller._id.toString(),
+      role: 'seller',
+      email: seller.email || '',
+      fullName: seller.fullName,
+      shopName: seller.shopName,
+      phone: seller.phone || '',
+      avatar: seller.avatar || '',
+    };
+    const token = generateToken(payload);
+
+    res.status(201).json({
+      success: true,
+      token,
+      role: 'seller',
+      user: {
+        id: seller._id.toString(),
+        fullName: seller.fullName,
+        email: seller.email || '',
+        shopName: seller.shopName,
+        phone: seller.phone || '',
+        avatar: seller.avatar || '',
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
