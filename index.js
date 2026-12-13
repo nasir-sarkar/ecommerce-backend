@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import connectDB from './config/db.js';
 import { fileURLToPath } from 'url';
 import path from 'path';
+import brandRoutes from './routes/BrandRoutes.js';
 import categoryRoutes from './routes/CategoryRoutes.js';
 import authRoutes from './routes/AuthRoutes.js';
 import adminManagementRoutes from './routes/AdminManagementRoutes.js';
@@ -22,6 +23,7 @@ app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 app.use('/uploads', express.static(path.join(__dirname, 'src/uploads')));
 
+app.use('/api/brands',          brandRoutes);
 app.use('/api/categories',      categoryRoutes);
 app.use('/api/auth',            authRoutes);
 app.use('/api/manage',          adminManagementRoutes);
