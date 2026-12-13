@@ -178,3 +178,105 @@ export const removeProductFromDeal = async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 };
+
+
+
+//  SEGMENT ENDPOINTS
+export const addSegment = async (req, res) => {
+  try {
+    const { label, discountPercent = 0 } = req.body;
+    if (!label) return res.status(400).json({ message: 'label is required' });
+    const doc = await getDoc();
+    doc.segments.push({ label, discountPercent, products: [] });
+    const saved = await doc.save();
+    res.status(201).json(saved);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+export const updateSegment = async (req, res) => {
+  try {
+    const { segId } = req.params;
+    const { label, discountPercent } = req.body;
+    const doc = await getDoc();
+    const seg = doc.segments.id(segId);
+    if (!seg) return res.status(404).json({ message: 'Segment not found' });
+    if (label           !== undefined) seg.label           = label;
+    if (discountPercent !== undefined) seg.discountPercent = discountPercent;
+    const saved = await doc.save();
+    res.json(saved);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+export const deleteSegment = async (req, res) => {
+  try {
+    const { segId } = req.params;
+    const doc = await getDoc();
+    const seg = doc.segments.id(segId);
+    if (!seg) return res.status(404).json({ message: 'Segment not found' });
+    seg.deleteOne();
+    const saved = await doc.save();
+    res.json(saved);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+export const addProductToSegment = async (req, res) => {
+  try {
+    const { segId } = req.params;
+    const { productId } = req.body;
+    if (!productId) return res.status(400).json({ message: 'productId is required' });
+    const doc = await getDoc();
+    const seg = doc.segments.id(segId);
+    if (!seg) return res.status(404).json({ message: 'Segment not found' });
+    if (seg.products.some(p => p.productId === productId)) {
+      return res.status(409).json({ message: 'Product already in this segment' });
+    }
+    seg.products.push({ productId });
+    const saved = await doc.save();
+    res.status(201).json(saved);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+export const removeProductFromSegment = async (req, res) => {
+  try {
+    const { segId, productId } = req.params;
+    const doc = await getDoc();
+    const seg = doc.segments.id(segId);
+    if (!seg) return res.status(404).json({ message: 'Segment not found' });
+    const before = seg.products.length;
+    seg.products = seg.products.filter(p => p.productId !== productId);
+    if (seg.products.length === before) return res.status(404).json({ message: 'Product not found in segment' });
+    const saved = await doc.save();
+    res.json(saved);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+export const getSegmentProducts = async (req, res) => {
+  try {
+    const { segId } = req.params;
+    const doc = await getDoc();
+    const seg = doc.segments.id(segId);
+    if (!seg) return res.status(404).json({ message: 'Segment not found' });
+    const ids      = seg.products.map(p => p.productId);
+    const products = await Product.find({ _id: { $in: ids } });
+    const discount = seg.discountPercent || 0;
+    const withDiscount = products.map(p => ({
+      ...p.toObject(),
+      originalPrice:   p.price,
+      discountPercent: discount,
+      discountedPrice: +(p.price * (1 - discount / 100)).toFixed(2),
+    }));
+    res.json({ segment: { _id: seg._id, label: seg.label, discountPercent: seg.discountPercent }, products: withDiscount });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};

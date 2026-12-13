@@ -6,6 +6,7 @@ import productRoutes from './routes/ProductRoutes.js';
 import uploadRoutes from './routes/UploadRoutes.js';
 import { fileURLToPath } from 'url';
 import path from 'path';
+import flashSaleRoutes from './routes/FlashSaleRoutes.js';
 import reviewRoutes from './routes/ReviewRoutes.js';
 import brandRoutes from './routes/BrandRoutes.js';
 import categoryRoutes from './routes/CategoryRoutes.js';
@@ -31,6 +32,7 @@ app.use('/uploads', express.static(path.join(__dirname, 'src/uploads')));
 
 app.use('/api/products',        productRoutes);
 app.use('/api/upload',          uploadRoutes);
+app.use('/api/flash-sale',      flashSaleRoutes);
 app.use('/api/reviews',         reviewRoutes);
 app.use('/api/brands',          brandRoutes);
 app.use('/api/categories',      categoryRoutes);
