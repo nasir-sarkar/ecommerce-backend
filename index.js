@@ -22,6 +22,7 @@ import sellerRoutes from './routes/SellerRoutes.js';
 import footerRoutes from './routes/FooterRoutes.js';
 import policyRoutes from './routes/PolicyRoutes.js';
 import categoryDiscountRoutes from './routes/CategoryDiscountRoutes.js';
+import dashboardRoutes from './routes/DashboardRoutes.js';
 import wishlistRoutes from './routes/WishlistRoutes.js';
 
 dotenv.config();
@@ -55,6 +56,7 @@ app.use('/api/sellers',         sellerRoutes);
 app.use('/api/footer',          footerRoutes);
 app.use('/api/policy',          policyRoutes);
 app.use('/api/category-discounts', categoryDiscountRoutes);
+app.use('/api/dashboard',       dashboardRoutes);
 app.use('/api/wishlist',        wishlistRoutes);
 
 app.get('/', (req, res) => res.send('Server and Database are running!'));
@@ -62,3 +64,4 @@ app.get('/', (req, res) => res.send('Server and Database are running!'));
 if (!process.env.VERCEL) {
   app.listen(port, () => console.log(`Server started on port ${port}`));
 }
+export default app;

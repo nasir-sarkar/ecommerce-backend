@@ -403,3 +403,176 @@ export const getDashboardStats = async (req, res) => {
     res.status(500).json({ success: false, message: error.message });
   }
 };
+
+
+// SELLER DASHBOARD STATS 
+export const getSellerDashboardStats = async (req, res) => {
+  try {
+    const { id } = req.user; // seller id from JWT
+
+    // Fetch seller document
+    const seller = await Seller.findById(id).select('-password');
+    if (!seller) return res.status(404).json({ success: false, message: 'Seller not found' });
+
+    const shopName = seller.shopName;
+    const now = new Date();
+    const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const lastMonthEnd   = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
+
+    // Total products for this seller 
+    const totalProducts = await Product.countDocuments({ seller: shopName });
+
+    // Followers 
+    const followers       = seller.followers?.length || 0;
+    const customFollowers = seller.customFollowers || 0;
+
+    // Rating (avg from Review collection)
+    const ratingAgg = await Review.aggregate([
+      { $match: { sellerName: shopName } },
+      { $group: { _id: null, avg: { $avg: '$rating' }, total: { $sum: 1 } } },
+    ]);
+    const avgRating   = ratingAgg[0] ? Math.round((ratingAgg[0].avg || 0) * 10) / 10 : 0;
+    const totalReviews = ratingAgg[0]?.total || 0;
+
+    // Orders
+    const sellerOrderMatch = { items: { $elemMatch: { seller: shopName } } };
+
+    const [totalOrders, newOrders, cancelledOrders, onDeliveryOrders, deliveredOrders] =
+      await Promise.all([
+        Order.countDocuments(sellerOrderMatch),
+        Order.countDocuments({ ...sellerOrderMatch, status: 'pending' }),
+        Order.countDocuments({ ...sellerOrderMatch, status: 'cancelled' }),
+        Order.countDocuments({ ...sellerOrderMatch, status: { $in: ['confirmed', 'processing', 'shipped'] } }),
+        Order.countDocuments({ ...sellerOrderMatch, status: 'delivered' }),
+      ]);
+
+    // Sales 
+    // Only count items belonging to this seller in delivered orders
+    const salesAgg = await Order.aggregate([
+      { $match: { status: 'delivered' } },
+      { $unwind: '$items' },
+      { $match: { 'items.seller': shopName } },
+      {
+        $group: {
+          _id: null,
+          totalSales: { $sum: { $multiply: ['$items.price', '$items.qty'] } },
+          salesThisMonth: {
+            $sum: {
+              $cond: [{ $gte: ['$createdAt', thisMonthStart] }, { $multiply: ['$items.price', '$items.qty'] }, 0],
+            },
+          },
+          salesLastMonth: {
+            $sum: {
+              $cond: [
+                { $and: [{ $gte: ['$createdAt', lastMonthStart] }, { $lte: ['$createdAt', lastMonthEnd] }] },
+                { $multiply: ['$items.price', '$items.qty'] },
+                0,
+              ],
+            },
+          },
+        },
+      },
+    ]);
+    const totalSales      = salesAgg[0]?.totalSales      ?? 0;
+    const salesThisMonth  = salesAgg[0]?.salesThisMonth  ?? 0;
+    const salesLastMonth  = salesAgg[0]?.salesLastMonth  ?? 0;
+
+    // Sold amount = thisMonth sales
+    const soldAmountThisMonth = salesThisMonth;
+    const soldAmountLastMonth = salesLastMonth;
+
+    // Category-wise product count 
+    const categoryCountAgg = await Product.aggregate([
+      { $match: { seller: shopName } },
+      { $group: { _id: '$category', count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $limit: 5 },
+    ]);
+    const categoryWiseCount = categoryCountAgg.map(c => ({
+      name:  c._id   ?? 'Uncategorized',
+      count: c.count ?? 0,
+    }));
+
+    // Top 12 products
+    const topProductsAgg = await Order.aggregate([
+      { $match: { status: { $in: ['confirmed', 'delivered'] } } },
+      { $unwind: '$items' },
+      { $match: { 'items.seller': shopName } },
+      {
+        $group: {
+          _id:        '$items.productId',
+          name:       { $first: '$items.name' },
+          image:      { $first: '$items.image' },
+          price:      { $first: '$items.price' },
+          totalQty:   { $sum: '$items.qty' },
+          totalRev:   { $sum: { $multiply: ['$items.price', '$items.qty'] } },
+        },
+      },
+      { $sort: { totalRev: -1 } },
+      { $limit: 12 },
+    ]);
+
+    // Enrich with product ratings from Product collection
+    const productIds = topProductsAgg.map(p => p._id).filter(Boolean);
+    let productRatingMap = {};
+    if (productIds.length > 0) {
+      const products = await Product.find({ _id: { $in: productIds } }).select('_id rating oldPrice');
+      products.forEach(p => { productRatingMap[p._id.toString()] = p; });
+    }
+
+    const topProducts = topProductsAgg.map(p => {
+      const prod = productRatingMap[p._id?.toString()] || {};
+      return {
+        name:     p.name  ?? '',
+        image:    p.image ?? '',
+        price:    `$${(p.price ?? 0).toFixed(2)}`,
+        oldPrice: prod.oldPrice ? `$${prod.oldPrice.toFixed(2)}` : null,
+        rating:   prod.rating ?? 0,
+      };
+    });
+
+    // Package info
+    const packageInfo = {
+      name:                seller.package?.name          || 'Platinum',
+      productUploadLimit:  seller.package?.productLimit  || 500,
+      preorderUploadLimit: seller.package?.preorderLimit || 0,
+      expiresAt:           seller.package?.expiresAt     || null,
+      badge:               seller.package?.badge         || '',
+    };
+
+    // Verified
+    const isVerified = seller.isVerified || false;
+
+    res.json({
+      success: true,
+      data: {
+        shopName,
+        totalProducts,
+        followers,
+        customFollowers,
+        avgRating,
+        totalReviews,
+        totalOrders,
+        totalSales,
+        salesThisMonth,
+        salesLastMonth,
+        soldAmountThisMonth,
+        soldAmountLastMonth,
+        orders: {
+          new:        newOrders,
+          cancelled:  cancelledOrders,
+          onDelivery: onDeliveryOrders,
+          delivered:  deliveredOrders,
+        },
+        categoryWiseCount,
+        topProducts,
+        packageInfo,
+        isVerified,
+      },
+    });
+  } catch (error) {
+    console.error('Seller dashboard stats error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
