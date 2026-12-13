@@ -203,3 +203,180 @@ export const getPopularBlogs = async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 };
+
+
+// POST /api/blogs
+export const createBlog = async (req, res) => {
+  try {
+    const {
+      title,
+      excerpt,
+      content,
+      featuredImage,
+      images,
+      category,
+      tags,
+      author,
+      isPublished
+    } = req.body;
+
+    if (!title || !excerpt || !content || !featuredImage || !category) {
+      return res.status(400).json({
+        message: 'Missing required fields: title, excerpt, content, featuredImage, category'
+      });
+    }
+
+    // Generate a unique slug from title
+    let baseSlug = title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+
+    let slug = baseSlug;
+    let counter = 1;
+    while (await Blog.findOne({ slug })) {
+      slug = `${baseSlug}-${counter++}`;
+    }
+
+    const blog = new Blog({
+      title,
+      slug,
+      excerpt,
+      content,
+      featuredImage,
+      images: images || [],
+      category,
+      tags: tags || [],
+      isPublished: isPublished !== undefined ? isPublished : true,
+      author: author || {
+        name: 'Active IT Zone Limited',
+        avatar: 'https://demo.activeitzone.com/ecommerce_repo/public/assets/img/placeholder-rect.jpg',
+        bio: 'Power Elite Author on Envato'
+      }
+    });
+
+    const savedBlog = await blog.save();
+    res.status(201).json(savedBlog);
+  } catch (err) {
+    console.error('createBlog error:', err);
+    if (err.code === 11000) {
+      return res.status(400).json({ message: 'A blog post with this title already exists. Please use a different title.' });
+    }
+    res.status(500).json({ message: err.message });
+  }
+};
+
+
+// PUT /api/blogs/:id
+export const updateBlog = async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ message: 'Blog not found' });
+    }
+
+    const {
+      title,
+      excerpt,
+      content,
+      featuredImage,
+      images,
+      category,
+      tags,
+      author,
+      isPublished
+    } = req.body;
+
+    // Build only the fields that were actually sent
+    const updates = {};
+    if (title !== undefined) updates.title = title;
+    if (excerpt !== undefined) updates.excerpt = excerpt;
+    if (content !== undefined) updates.content = content;
+    if (featuredImage !== undefined) updates.featuredImage = featuredImage;
+    if (images !== undefined) updates.images = images;
+    if (category !== undefined) updates.category = category;
+    if (tags !== undefined) updates.tags = tags;
+    if (author !== undefined) updates.author = author;
+    if (isPublished !== undefined) updates.isPublished = isPublished;
+
+    // If title changed, regenerate slug
+    if (title !== undefined) {
+      let baseSlug = title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '');
+      let slug = baseSlug;
+      let counter = 1;
+      
+      // Check for existing slug
+      let existingBlog;
+      do {
+        existingBlog = await Blog.findOne({ slug, _id: { $ne: req.params.id } });
+        if (existingBlog) {
+          slug = `${baseSlug}-${counter++}`;
+        }
+      } while (existingBlog);
+      
+      updates.slug = slug;
+    }
+
+    const updatedBlog = await Blog.findByIdAndUpdate(
+      req.params.id,
+      { $set: updates },
+      { new: true, runValidators: true }
+    );
+
+    if (!updatedBlog) {
+      return res.status(404).json({ message: 'Blog not found' });
+    }
+
+    res.json(updatedBlog);
+  } catch (err) {
+    console.error('updateBlog error:', err);
+    res.status(500).json({ message: err.message });
+  }
+};
+
+
+// DELETE /api/blogs/:id
+export const deleteBlog = async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ message: 'Blog not found' });
+    }
+
+    const blog = await Blog.findById(req.params.id);
+
+    if (!blog) {
+      return res.status(404).json({ message: 'Blog not found' });
+    }
+
+    await blog.deleteOne();
+    res.json({ message: 'Blog deleted successfully' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+
+// POST /api/blogs/:id/like
+export const likeBlog = async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ message: 'Blog not found' });
+    }
+
+    const blog = await Blog.findByIdAndUpdate(
+      req.params.id,
+      { $inc: { likes: 1 } },
+      { new: true, select: 'likes' }
+    );
+
+    if (!blog) {
+      return res.status(404).json({ message: 'Blog not found' });
+    }
+
+    res.json({ likes: blog.likes });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};

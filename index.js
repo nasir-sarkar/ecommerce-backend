@@ -3,6 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import connectDB from './config/db.js';
 import productRoutes from './routes/ProductRoutes.js';
+import blogRoutes from './routes/BlogRoutes.js';
 import uploadRoutes from './routes/UploadRoutes.js';
 import { fileURLToPath } from 'url';
 import path from 'path';
@@ -32,6 +33,7 @@ app.use(express.json({ limit: '10mb' }));
 app.use('/uploads', express.static(path.join(__dirname, 'src/uploads')));
 
 app.use('/api/products',        productRoutes);
+app.use('/api/blogs',           blogRoutes);
 app.use('/api/upload',          uploadRoutes);
 app.use('/api/flash-sale',      flashSaleRoutes);
 app.use('/api/home',            homeRoutes);
