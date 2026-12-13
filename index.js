@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import connectDB from './config/db.js';
 import { fileURLToPath } from 'url';
 import path from 'path';
+import authRoutes from './routes/AuthRoutes.js';
 
 dotenv.config();
 connectDB();
@@ -18,6 +19,7 @@ app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 app.use('/uploads', express.static(path.join(__dirname, 'src/uploads')));
 
+app.use('/api/auth',            authRoutes);
 
 app.get('/', (req, res) => res.send('Server and Database are running!'));
 

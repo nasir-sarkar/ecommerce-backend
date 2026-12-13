@@ -515,3 +515,100 @@ export const deleteAddress = async (req, res) => {
     res.status(500).json({ success: false, message: err.message });
   }
 };
+
+// CHANGE EMAIL WITH PASSWORD VERIFICATION (supports user and seller)
+export const changeEmailWithPassword = async (req, res) => {
+  try {
+    const { id, role } = req.user;
+    const { newEmail, password } = req.body;
+
+    if (!newEmail) {
+      return res.status(400).json({ success: false, message: 'New email is required' });
+    }
+    if (!password) {
+      return res.status(400).json({ success: false, message: 'Password is required to change email' });
+    }
+
+    // Check email uniqueness across both collections
+    const [existingUser, existingSeller] = await Promise.all([
+      User.findOne({ email: newEmail }),
+      Seller.findOne({ email: newEmail }),
+    ]);
+    const emailTakenByOther =
+      (existingUser   && existingUser._id.toString()   !== id) ||
+      (existingSeller && existingSeller._id.toString() !== id);
+    if (emailTakenByOther) {
+      return res.status(400).json({ success: false, message: 'Email already in use' });
+    }
+
+    if (role === 'seller') {
+      const seller = await Seller.findById(id);
+      if (!seller) return res.status(404).json({ success: false, message: 'Seller not found' });
+
+      const isMatch = await bcrypt.compare(password, seller.password);
+      if (!isMatch) return res.status(400).json({ success: false, message: 'Incorrect password' });
+
+      seller.email = newEmail;
+      await seller.save();
+
+      const payload = {
+        id: seller._id.toString(),
+        role: 'seller',
+        email: seller.email,
+        fullName: seller.fullName,
+        shopName: seller.shopName,
+        phone: seller.phone || '',
+        avatar: seller.avatar || '',
+      };
+      const token = generateToken(payload);
+      return res.json({ success: true, message: 'Email updated successfully', token, email: seller.email });
+    }
+
+    // Default: user
+    const user = await User.findById(id);
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+
+    const isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch) return res.status(400).json({ success: false, message: 'Incorrect password' });
+
+    user.email = newEmail;
+    await user.save();
+
+    const payload = {
+      id: user._id.toString(),
+      role: 'user',
+      email: user.email,
+      fullName: user.fullName,
+      phone: user.phone || '',
+      avatar: user.avatar || '',
+    };
+    const token = generateToken(payload);
+
+    return res.json({ success: true, message: 'Email updated successfully', token, email: user.email });
+  } catch (err) {
+    console.error('Change email error:', err);
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// DELETE ACCOUNT — permanently removes the logged-in user from the database
+export const deleteAccount = async (req, res) => {
+  try {
+    const { id, role } = req.user;
+
+    // Only users can self-delete through this endpoint
+    if (role !== 'user') {
+      return res.status(403).json({ success: false, message: 'Only user accounts can be deleted this way' });
+    }
+
+    const deleted = await User.findByIdAndDelete(id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    res.json({ success: true, message: 'Account deleted successfully' });
+  } catch (err) {
+    console.error('Delete account error:', err);
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
