@@ -1,4 +1,5 @@
 import express from 'express';
+import { verifyToken, requireAdmin } from '../middleware/auth.js';
 import {
   getHome,
   updateHome,
@@ -14,13 +15,13 @@ import {
 const router = express.Router();
 
 router.get('/',                        getHome);
-router.put('/',                        updateHome);
-router.patch('/headline-banner',       updateHeadlineBanner);
-router.patch('/hero-banners',          updateHeroBanners);
-router.patch('/flash-deal-banner',     updateFlashDealBanner);
-router.patch('/hot-categories',        updateHotCategories);
-router.patch('/featured-categories',   updateFeaturedCategories);
-router.patch('/promotion-banners',     updatePromotionBanners);
-router.patch('/shops-long-banner',     updateShopsLongBanner);
+router.put('/',                        verifyToken, requireAdmin, updateHome);
+router.patch('/headline-banner',       verifyToken, requireAdmin, updateHeadlineBanner);
+router.patch('/hero-banners',          verifyToken, requireAdmin, updateHeroBanners);
+router.patch('/flash-deal-banner',     verifyToken, requireAdmin, updateFlashDealBanner);
+router.patch('/hot-categories',        verifyToken, requireAdmin, updateHotCategories);
+router.patch('/featured-categories',   verifyToken, requireAdmin, updateFeaturedCategories);
+router.patch('/promotion-banners',     verifyToken, requireAdmin, updatePromotionBanners);
+router.patch('/shops-long-banner',     verifyToken, requireAdmin, updateShopsLongBanner);
 
 export default router;

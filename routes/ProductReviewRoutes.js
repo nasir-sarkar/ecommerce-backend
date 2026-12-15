@@ -1,5 +1,5 @@
 import express from 'express';
-import { verifyToken } from '../middleware/auth.js';
+import { verifyToken, requireAdmin } from '../middleware/auth.js';
 import {
   getProductReviews,
   createProductReview,
@@ -16,9 +16,9 @@ router.get('/:productId', getProductReviews);
 router.post('/', verifyToken, createProductReview);
 
 // Admin routes (protected)
-router.get('/admin/all-reviews', verifyToken, getAllProductReviewsForAdmin);
-router.get('/admin/product/:productId', verifyToken, getProductReviewsForAdmin);
-router.post('/admin/custom', verifyToken, createCustomReview);
-router.delete('/admin/:reviewId', verifyToken, deleteReview);
+router.get('/admin/all-reviews', verifyToken, requireAdmin, getAllProductReviewsForAdmin);
+router.get('/admin/product/:productId', verifyToken, requireAdmin, getProductReviewsForAdmin);
+router.post('/admin/custom', verifyToken, requireAdmin, createCustomReview);
+router.delete('/admin/:reviewId', verifyToken, requireAdmin, deleteReview);
 
 export default router;

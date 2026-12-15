@@ -1,6 +1,7 @@
 import express from 'express';
 import Seller from '../models/Seller.js';
 import Review from '../models/Review.js';
+import { verifyToken, requireAdmin } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -114,7 +115,7 @@ router.post('/:id/follow', async (req, res) => {
 });
 
 // PATCH /api/sellers/:id/custom-followers — admin sets customFollowers
-router.patch('/:id/custom-followers', async (req, res) => {
+router.patch('/:id/custom-followers', verifyToken, requireAdmin, async (req, res) => {
   try {
     const { customFollowers } = req.body;
     const seller = await Seller.findByIdAndUpdate(

@@ -1,4 +1,5 @@
 import express from "express";
+import { verifyToken, requireAdmin } from "../middleware/auth.js";
 import {
   getContactInfo,
   updateContactInfo,
@@ -13,7 +14,7 @@ const router = express.Router();
 
 // CONTACT INFO (Admin + Public)
 router.get("/info", getContactInfo);
-router.put("/info", updateContactInfo);
+router.put("/info", verifyToken, requireAdmin, updateContactInfo);
 
 
 // CONTACT FORM (Public)
@@ -21,9 +22,9 @@ router.post("/submit", submitContactForm);
 
 
 // CONTACT SUBMISSIONS (Admin)
-router.get("/submissions", getContactSubmissions);
-router.delete("/submissions", deleteAllSubmissions);
-router.delete("/submission/:id", deleteSubmission);
+router.get("/submissions", verifyToken, requireAdmin, getContactSubmissions);
+router.delete("/submissions", verifyToken, requireAdmin, deleteAllSubmissions);
+router.delete("/submission/:id", verifyToken, requireAdmin, deleteSubmission);
 
 
 export default router;

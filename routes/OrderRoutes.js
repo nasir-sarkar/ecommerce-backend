@@ -1,5 +1,5 @@
 import express from 'express';
-import { verifyToken, requireAdmin } from '../middleware/auth.js';
+import { verifyToken, requireAdmin, requireSeller } from '../middleware/auth.js';
 import {
   placeOrder,
   getUserOrders,
@@ -28,10 +28,10 @@ router.post('/:id/cancel',     verifyToken, cancelUserOrder);
 router.post('/:id/reorder',    verifyToken, reorderItems);
 
 // Seller routes
-router.get('/seller',       verifyToken, getSellerOrders);
-router.patch('/:id/status', verifyToken, updateOrderStatus);
-router.delete('/seller/bulk-delete', verifyToken, sellerBulkDeleteOrders);
-router.delete('/:id/seller-delete',  verifyToken, sellerDeleteOrder);
+router.get('/seller',       verifyToken, requireSeller, getSellerOrders);
+router.patch('/:id/status', verifyToken, requireSeller, updateOrderStatus);
+router.delete('/seller/bulk-delete', verifyToken, requireSeller, sellerBulkDeleteOrders);
+router.delete('/:id/seller-delete',  verifyToken, requireSeller, sellerDeleteOrder);
 
 // Admin routes
 router.get('/admin/all',             verifyToken, requireAdmin, adminGetAllOrders);

@@ -1,4 +1,5 @@
 import express from 'express';
+import { verifyToken, requireAdmin } from '../middleware/auth.js';
 import {
   getBlogs,
   getBlogById,
@@ -27,9 +28,9 @@ router.get('/', getBlogs);
 router.get('/:id', getBlogById);
 
 // Write routes
-router.post('/', createBlog);
-router.put('/:id', updateBlog);
-router.delete('/:id', deleteBlog);
+router.post('/', verifyToken, requireAdmin, createBlog);
+router.put('/:id', verifyToken, requireAdmin, updateBlog);
+router.delete('/:id', verifyToken, requireAdmin, deleteBlog);
 router.post('/:id/like', likeBlog);
 
 export default router;

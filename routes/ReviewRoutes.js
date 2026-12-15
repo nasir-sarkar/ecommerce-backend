@@ -1,4 +1,5 @@
 import express from 'express';
+import { verifyToken, requireAdmin } from '../middleware/auth.js';
 import {
   getReviewsBySeller,
   createReview,
@@ -9,6 +10,6 @@ const router = express.Router();
 
 router.get('/:sellerName', getReviewsBySeller);
 router.post('/',           createReview);
-router.delete('/:id',      deleteReview);
+router.delete('/:id',      verifyToken, requireAdmin, deleteReview);
 
 export default router;

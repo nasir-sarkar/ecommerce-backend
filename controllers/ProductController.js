@@ -295,6 +295,7 @@ export const getProductById = async (req, res) => {
 export const createProduct = async (req, res) => {
   try {
     const data = buildProductData(req.body);
+    if (req.user?.role === 'seller') data.seller = req.user.shopName || '';
 
     if (!data.category || !data.title || !data.price || !data.image) {
       return res.status(400).json({ message: 'Missing required fields: category, title, price, image' });
@@ -322,8 +323,10 @@ export const updateProduct = async (req, res) => {
   try {
     const product = await Product.findById(req.params.id);
     if (!product) return res.status(404).json({ message: 'Product not found' });
+    if (req.user?.role === 'seller' && product.seller !== req.user.shopName) return res.status(403).json({ message: 'You can only modify your own products' });
 
     const data = buildProductData(req.body);
+    if (req.user?.role === 'seller') data.seller = product.seller;
     Object.assign(product, data);
     const updated = await product.save();
 
@@ -353,6 +356,8 @@ export const patchProduct = async (req, res) => {
   try {
     const product = await Product.findById(req.params.id);
     if (!product) return res.status(404).json({ message: 'Product not found' });
+    if (req.user?.role === 'seller' && product.seller !== req.user.shopName) return res.status(403).json({ message: 'You can only modify your own products' });
+    if (req.user?.role === 'seller') delete req.body.seller;
 
     const immutable = ['_id', '__v', 'createdAt', 'updatedAt'];
     const updatedFields = {};
@@ -393,6 +398,7 @@ export const deleteProduct = async (req, res) => {
   try {
     const product = await Product.findById(req.params.id);
     if (!product) return res.status(404).json({ message: 'Product not found' });
+    if (req.user?.role === 'seller' && product.seller !== req.user.shopName) return res.status(403).json({ message: 'You can only modify your own products' });
 
     const pid = String(product._id);
     await product.deleteOne();

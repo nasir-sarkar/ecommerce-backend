@@ -1,4 +1,5 @@
 import express from 'express'
+import { verifyToken, requireAdmin } from '../middleware/auth.js'
 import {
   getBrands,
   getAllBrandConfigs,
@@ -14,8 +15,8 @@ router.get('/active', getBrands)
 
 // Admin routes
 router.get('/', getAllBrandConfigs)
-router.post('/', createBrandConfig)
-router.put('/:id', updateBrandConfig)
-router.delete('/:id', deleteBrandConfig)
+router.post('/', verifyToken, requireAdmin, createBrandConfig)
+router.put('/:id', verifyToken, requireAdmin, updateBrandConfig)
+router.delete('/:id', verifyToken, requireAdmin, deleteBrandConfig)
 
 export default router
